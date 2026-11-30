@@ -1,0 +1,53 @@
+# CI Azure Pipelines — DevOps-ANSUT / PASS-Patrick-Dev
+# Pipeline : ansut-stand-ivoire-tech-2026-quality (modèle : maestro-quality, n° 44)
+# Lancement manuel ou par API (pas de déclencheur automatique, comme le modèle).
+trigger: none
+pr: none
+
+name: ansut-stand-ivoire-tech-2026-quality-$(Date:yyyyMMdd)$(Rev:.r)
+
+pool:
+  vmImage: ubuntu-22.04
+
+variables:
+  CI: 'true'
+  # Valeurs factices propres à la CI (aucun secret) : src/lib/auth.ts exige ces
+  # variables dès la compilation. Aucune base réelle : SQLite locale jetable.
+  NEXTAUTH_SECRET: ci-only-not-a-secret
+  NEXTAUTH_URL: http://localhost:3000
+  ADMIN_EMAIL: admin@ci.local
+  ADMIN_PASSWORD: ci-only-not-a-secret
+  DATABASE_URL: file:./ci.db
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  - job: quality
+    displayName: 'TypeScript, lint, build'
+    timeoutInMinutes: 20
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: 'Node.js 20 (engines: ^20)'
+        inputs:
+          versionSpec: '20.x'
+
+      - bash: npm ci --no-audit --no-fund
+        displayName: 'Install locked dependencies (package-lock.json)'
+
+      - bash: npx prisma generate
+        displayName: 'Prisma client'
+
+      - bash: npx tsc --noEmit
+        displayName: 'TypeScript strict'
+
+      - bash: npm run lint
+        displayName: 'ESLint'
+
+      # Pas d'étape de tests unitaires : le dépôt n'a pas de script "test".
+      # Les tests e2e (e2e/*.cjs) exigent un serveur démarré, une base seedée
+      # et Playwright : hors périmètre de ce pipeline.
+
+      - bash: npm run build
+        displayName: 'Production build'
